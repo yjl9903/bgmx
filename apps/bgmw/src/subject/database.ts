@@ -23,6 +23,8 @@ import {
 import { deepEqual } from './utils';
 import { createDatabaseSubject } from './subject';
 
+const D1_MAX_BOUND_PARAMETERS = 100;
+
 export async function fetchSubjectById(ctx: Context, subjectId: number) {
   const database = ctx.get('database');
 
@@ -60,7 +62,11 @@ export async function fetchSubjectDetailsByIds(ctx: Context, subjectIds: number[
     })
     .from(subjectsSchema)
     .innerJoin(bangumisSchema, eq(subjectsSchema.id, bangumisSchema.id))
-    .where(inArray(subjectsSchema.id, subjectIds));
+    .where(
+      subjectIds.length <= D1_MAX_BOUND_PARAMETERS
+        ? inArray(subjectsSchema.id, subjectIds)
+        : sql`${subjectsSchema.id} IN (SELECT value FROM json_each(${JSON.stringify(subjectIds)}))`
+    );
 }
 
 export async function fetchBangumiById(ctx: Context, subjectId: number) {
