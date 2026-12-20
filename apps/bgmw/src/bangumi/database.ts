@@ -1,4 +1,4 @@
-import type { RelatedSubject } from 'bgmc';
+import { BgmFetchError, type RelatedSubject } from 'bgmc';
 
 import type { Context } from '../env';
 import type { Bangumi as DatabaseBangumi } from '../schema/types';
@@ -17,7 +17,8 @@ export type FetchAndUpdateBangumiSubjectResult =
     }
   | {
       ok: false;
-      error: any;
+      error: unknown;
+      reason?: 'not_found' | 'not_anime';
     };
 
 export async function fetchAndUpdateSingleBangumiSubject(
@@ -28,7 +29,21 @@ export async function fetchAndUpdateSingleBangumiSubject(
     // 1. Fetch subject
     console.log('[bgmw]', 'fetching bangumi subject', bgmId);
 
-    const subject = await client.subject(bgmId);
+    // A 404 from a detail endpoint does not mean the subject itself is missing.
+    let subject: DatabaseBangumi['data'];
+    try {
+      subject = await client.subject(bgmId);
+    } catch (error) {
+      if (error instanceof BgmFetchError && error.response.status === 404) {
+        return { ok: false, reason: 'not_found', error };
+      }
+      throw error;
+    }
+
+    if (subject.type !== BANGUMI_ANIME_TYPE) {
+      return { ok: false, reason: 'not_anime', error: 'Bangumi subject is not anime' };
+    }
+
     const [persons, characters, subjects] = await Promise.all([
       client.subjectPersons(bgmId),
       client.subjectCharacters(bgmId),
@@ -90,7 +105,7 @@ export async function fetchAndUpdateRelatedBangumiSubjects(
   const data: DatabaseBangumi[] = [];
 
   for (const result of results) {
-    if (!result.ok) return result;
+    if (!result.ok) return { ok: false, error: result.error };
     data.push(result.data);
   }
 
@@ -105,7 +120,7 @@ export async function fetchAndUpdateBangumiSubject(
   bgmId: number
 ): Promise<FetchAndUpdateBangumiSubjectResult> {
   const result = await fetchAndUpdateSingleBangumiSubject(ctx, bgmId);
-  if (!result.ok) return result;
+  if (!result.ok) return { ok: false, error: result.error };
 
   const related = await fetchAndUpdateRelatedBangumiSubjects(
     ctx,

@@ -94,13 +94,13 @@ router.get(
       ) {
         const refreshResult = await fetchAndUpdateSingleBangumiSubject(c, subjectId);
         if (!refreshResult.ok) {
-          return c.json(
-            {
-              ok: false,
-              error: 'Failed to refresh subject'
-            },
-            502
-          );
+          if (refreshResult.reason === 'not_anime') {
+            return c.json({ ok: false, error: 'Subject is not anime' }, 404);
+          }
+          if (refreshResult.reason === 'not_found') {
+            return c.json({ ok: false, error: 'Subject not found' }, 404);
+          }
+          return c.json({ ok: false, error: 'Failed to refresh subject' }, 502);
         }
 
         subjectDetail = await fetchSubjectDetailById(c, subjectId);
